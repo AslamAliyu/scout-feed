@@ -1,0 +1,47 @@
+name: scout-feed
+
+on:
+  schedule:
+    # GitHub cron runs in UTC. 11:23-19:23 UTC = 5:23 AM to 1:23 PM Central (Standard Time),
+    # 6:23 AM to 2:23 PM during Daylight Time, so a fresh feed is always ready before 7, 11 and 1.
+    - cron: "23 11-19 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scout-feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the feed
+        env:
+          USAJOBS_KEY: ${{ secrets.USAJOBS_KEY }}
+          USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+        run: python scout_feed.py
+
+      - name: Publish to the "feed" branch (replaced on every run, so the repo stays small)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p /tmp/out && cp -r feed /tmp/out/
+          cd /tmp/out
+          git init -q
+          git checkout -q -b feed
+          git config user.name "scout-feed"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "feed $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" feed
