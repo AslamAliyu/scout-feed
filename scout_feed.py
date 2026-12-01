@@ -236,42 +236,62 @@ def wd_posted(s):
     if m and "+" not in s: return NOW - timedelta(days=int(m.group(1)))
     return None   # 30+ days or unknown format: outside any window
 
+WD_PAGES = 25          # 25 pages x 20 = up to 500 postings listed per tenant
+WD_DETAIL_CAP = 60     # full-text reads per tenant, only for titles that pass the level and lane screen
+
+def wd_title_ok(title):
+    """Title-only pre-check so we don't fetch details for senior, intern or off-lane roles."""
+    j = {"title": title or "", "loc": "New York, NY", "text": "", "remote": False, "posted": None, "pay": None}
+    return ss.screen_us(j) not in ("not a lane", "level (title)")
+
+def wd_one(r):
+    """Read one Workday tenant. Runs in its own thread, paced per tenant (each tenant is its own host)."""
+    tenant, wd, site, company = r["tenant"].strip(), r["wd"].strip(), r["site"].strip(), r["company"].strip()
+    host = f"{tenant}.wd{wd}.myworkdayjobs.com"
+    base = f"https://{host}/wday/cxs/{tenant}/{site}"
+    cut = NOW - timedelta(hours=ABROAD_HOURS)
+    st = {"listed": 0, "total_reported": 0, "in_window": 0, "title_pass": 0, "read": 0, "failed": None}
+    cand, total, quiet = [], 0, 0
+    try:
+        for page in range(WD_PAGES):
+            time.sleep(2.5)                       # Workday rate-limits hard
+            d = fetch(f"{base}/jobs", data=json.dumps({"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": ""}).encode(),
+                      headers={"Content-Type": "application/json"})
+            posts = d.get("jobPostings", [])
+            total = max(total, d.get("total") or 0)   # total arrives on page 1; later pages say 0
+            st["listed"] += len(posts)
+            hits = [(p, pd) for p in posts for pd in [wd_posted(p.get("postedOn"))] if pd and pd >= cut]
+            cand += hits
+            quiet = 0 if hits else quiet + 1
+            if quiet >= 2 or len(posts) < 20 or (page + 1) * 20 >= min(total, 2000): break
+        st["total_reported"] = total; st["in_window"] = len(cand)
+        cand = [(p, pd) for p, pd in cand if wd_title_ok(p.get("title", ""))]
+        st["title_pass"] = len(cand)
+        out = []
+        for p, pd in cand[:WD_DETAIL_CAP]:
+            time.sleep(1.2)
+            info = fetch(f"{base}{p['externalPath']}").get("jobPostingInfo", {})
+            out.append(dict(ats="workday", source="workday", board=tenant, company=company,
+                id=info.get("jobReqId") or p["externalPath"], title=info.get("title") or p.get("title", ""),
+                loc=info.get("location") or p.get("locationsText", ""), remote=None, posted=iso(pd), updated=None,
+                url=info.get("externalUrl") or f"https://{host}/en-US/{site}{p['externalPath']}",
+                text=clean(info.get("jobDescription", "")), pay=None))
+            st["read"] += 1
+        return out, st
+    except Exception as e:
+        st["failed"] = str(e)[:120]
+        return [], st
+
 def src_workday():
     """Workday career sites: POST /wday/cxs/<tenant>/<site>/jobs lists postings; GET .../<site><externalPath> gives the full text."""
+    rows = list(csv.DictReader(open(WD_CSV, newline="")))
     out = []
-    for r in csv.DictReader(open(WD_CSV, newline="")):
-        tenant, wd, site = r["tenant"].strip(), r["wd"].strip(), r["site"].strip()
-        host = f"{tenant}.wd{wd}.myworkdayjobs.com"
-        base = f"https://{host}/wday/cxs/{tenant}/{site}"
-        st = {"listed": 0, "total_reported": None, "in_window": 0, "read": 0, "failed": None}
-        recent = []
-        try:
-            for page in range(10):                      # up to 200 postings per tenant
-                time.sleep(2.5)                         # Workday rate-limits hard
-                d = fetch(f"{base}/jobs", data=json.dumps({"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": ""}).encode(),
-                          headers={"Content-Type": "application/json"})
-                posts = d.get("jobPostings", [])
-                st["listed"] += len(posts)
-                total = d.get("total") or st["total_reported"] or 0   # Workday sends the total on page 1; keep it
-                st["total_reported"] = total
-                for p in posts:
-                    pd = wd_posted(p.get("postedOn"))
-                    if pd and pd >= NOW - timedelta(hours=ABROAD_HOURS):
-                        recent.append((p, pd))
-                if len(posts) < 20 or (page + 1) * 20 >= total: break
-            st["in_window"] = len(recent)
-            for p, pd in recent[:150]:
-                time.sleep(1.2)
-                info = fetch(f"{base}{p['externalPath']}").get("jobPostingInfo", {})
-                out.append(dict(ats="workday", source="workday", board=tenant, company=r["company"].strip(),
-                    id=info.get("jobReqId") or p["externalPath"], title=info.get("title") or p.get("title", ""),
-                    loc=info.get("location") or p.get("locationsText", ""), remote=None, posted=iso(pd), updated=None,
-                    url=info.get("externalUrl") or f"https://{host}/en-US/{site}{p['externalPath']}",
-                    text=clean(info.get("jobDescription", "")), pay=None))
-                st["read"] += 1
-        except Exception as e:
-            st["failed"] = str(e)[:120]
-        status[f"workday:{tenant}"] = st
+    with cf.ThreadPoolExecutor(6) as ex:
+        futs = {ex.submit(wd_one, r): r["tenant"].strip() for r in rows}
+        for f in cf.as_completed(futs):
+            jobs, st = f.result()
+            out += jobs
+            status[f"workday:{futs[f]}"] = st
     return out
 
 def screen_all(jobs):

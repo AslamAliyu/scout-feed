@@ -263,3 +263,6 @@ greenhouse,ramp,1,https://boards-api.greenhouse.io/v1/boards/ramp/jobs?content=t
 ashby,unit,1,https://api.ashbyhq.com/posting-api/job-board/unit?includeCompensation=true
 ashby,neon,1,https://api.ashbyhq.com/posting-api/job-board/neon?includeCompensation=true
 ashby,ankorstore,1,https://api.ashbyhq.com/posting-api/job-board/ankorstore?includeCompensation=true
+greenhouse,toast,,https://boards-api.greenhouse.io/v1/boards/toast/jobs
+greenhouse,doordashusa,,https://boards-api.greenhouse.io/v1/boards/doordashusa/jobs
+greenhouse,wehrtyou,,https://boards-api.greenhouse.io/v1/boards/wehrtyou/jobs
