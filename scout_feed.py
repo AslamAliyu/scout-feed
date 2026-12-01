@@ -321,10 +321,34 @@ ADZ_QUERIES = ["entry level software engineer", "associate software engineer", "
                "junior data engineer", "AI engineer entry level"]
 STAFFING = re.compile(r"staffing|recruit|talent|workforce|manpower|robert half|randstad|adecco|kforce|insight global|apex systems|tek ?systems|jobot", re.I)
 
+AGG_HOST = re.compile(r"adzuna|indeed|linkedin|glassdoor|ziprecruiter|monster|simplyhired|careerbuilder", re.I)
+RESOLVE_CAP = 120      # employer-link lookups per run (each is one polite request)
+
+def resolve_employer_url(u):
+    """Follow Adzuna's redirect and return where it lands. Returns None if the page can't be reached."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20) as r:
+            final = r.geturl(); r.read(1)
+        return final
+    except Exception:
+        return None
+
+def direct_company_names():
+    """Companies we already read directly (ATS boards and Workday). Adzuna copies of these are dropped."""
+    names = {norm(t) for _, t in ss.load_boards("job-boards.csv")}
+    try:
+        names |= {norm(r["company"]) for r in csv.DictReader(open(WD_CSV, newline=""))}
+    except FileNotFoundError:
+        pass
+    return names
+
 def src_adzuna():
     aid, akey = os.environ.get("ADZUNA_APP_ID"), os.environ.get("ADZUNA_APP_KEY")
     if not (aid and akey):
         status["adzuna"] = {"ok": False, "note": "skipped: no ADZUNA_APP_ID / ADZUNA_APP_KEY"}; return []
+    direct = direct_company_names()
+    resolved = {"employer": 0, "aggregator": 0, "lookups": 0}
+    covered = 0
     out, seen, calls, failed = [], set(), 0, 0
     for q in ADZ_QUERIES:
         for page in (1, 2):
@@ -341,14 +365,26 @@ def src_adzuna():
                 seen.add(str(r.get("id")))
                 comp = (r.get("company") or {}).get("display_name", "")
                 if STAFFING.search(comp): continue          # staffing-agency copies are excluded by the fit rules
+                if norm(comp) in direct:                    # we already read this employer directly
+                    covered += 1; continue
+                link_url, link_kind = r.get("redirect_url"), "aggregator"
+                if resolved["lookups"] < RESOLVE_CAP and link_url:
+                    resolved["lookups"] += 1
+                    time.sleep(1)
+                    final = resolve_employer_url(link_url)
+                    if final and not AGG_HOST.search(urllib.parse.urlsplit(final).netloc):
+                        link_url, link_kind = final, "employer"
+                resolved[link_kind] += 1
                 pay = None
                 if r.get("salary_min") and not r.get("salary_is_predicted"):   # predicted pay is not used
                     pay = (float(r["salary_min"]), float(r.get("salary_max") or r["salary_min"]))
                 out.append(dict(ats="adzuna", source="adzuna", board="adzuna", company=comp,
                     id=str(r.get("id")), title=r.get("title", ""), loc=(r.get("location") or {}).get("display_name", ""),
-                    remote=None, posted=r.get("created"), updated=None, url=r.get("redirect_url"),
+                    remote=None, posted=r.get("created"), updated=None, url=link_url, link=link_kind,
                     text=clean(r.get("description", "")), pay=pay))
-    status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "postings": len(out)}
+    status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "postings": len(out),
+                        "covered_by_direct_boards": covered, "links": {k: v for k, v in resolved.items() if k != "lookups"},
+                        "lookups": resolved["lookups"]}
     return out
 
 def title_reason(t):
@@ -428,7 +464,7 @@ def write_feed(keep, stats, leads):
              "title": j["title"].strip(), "location": j["loc"][:120], "tier": j.get("tier"), "countries": j.get("countries"),
              "posted": j["posted_iso"], "pay": pay, "years_found": j.get("years"),
              "visa": j.get("spon"), "visa_quote": (j.get("spon_ev") or "")[:160] or None, "url": j["url"],
-             "fit": j.get("fit"), "fit_score": j.get("fit_score"), "fit_flags": j.get("fit_flags"),
+             "fit": j.get("fit"), "fit_score": j.get("fit_score"), "fit_flags": j.get("fit_flags"), "link": j.get("link", "direct"),
              "employees": j.get("employees"), "size_tier": j.get("size_tier"), "size_status": j.get("size_status")}
         entries.append({k: v for k, v in e.items() if v not in (None, "", [])})
     entries.sort(key=lambda e: e["posted"], reverse=True)          # newest first ...
