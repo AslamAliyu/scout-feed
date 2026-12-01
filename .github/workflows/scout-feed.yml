@@ -29,6 +29,8 @@ jobs:
         env:
           USAJOBS_KEY: ${{ secrets.USAJOBS_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: python scout_feed.py
 
       - name: Publish to the "feed" branch (replaced on every run, so the repo stays small)

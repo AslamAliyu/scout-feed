@@ -1,0 +1,11 @@
+company,aliases,employees,as_of,source_url,status
+Lockheed Martin,lockheedmartin;lockheed,123000,2025-12-31,https://www.sec.gov/Archives/edgar/data/936468/000162828026004195/lmt-20251231.htm,from research report; filing not yet opened
+Northrop Grumman,northropgrumman;ngc,95000,2025-12-31,https://www.sec.gov/Archives/edgar/data/1133421/000113342126000003/noc-20251231.htm,from research report; filing not yet opened
+RTX,rtx;raytheon;globalhr,180000,2025-12-31,https://www.sec.gov/Archives/edgar/data/101829/000010182926000006/rtx-20251231.htm,from research report; filing not yet opened
+General Dynamics,generaldynamics;gdit;gd,117000,2025-12-31,https://www.sec.gov/Archives/edgar/data/40533/000004053326000006/gd-20251231.htm,from research report; filing not yet opened
+L3Harris,l3harris,45000,2026-01-02,https://www.l3harris.com/sites/default/files/2026-04/L3Harris-2025-Annual-Report.pdf,from research report; filing not yet opened
+Boeing,boeing,182000,2025-12-31,https://www.sec.gov/Archives/edgar/data/12927/000162828026004357/ba-20251231.htm,from research report; filing not yet opened
+Booz Allen Hamilton,boozallen;bah,31500,2026-03-31,https://www.sec.gov/Archives/edgar/data/0001443646/000162828026037521/bah-20260331.htm,from research report; filing not yet opened
+Leidos,leidos,47000,2026-01-02,https://www.sec.gov/Archives/edgar/data/0001336920/000133692026000030/ldos-20260102.htm,from research report; filing not yet opened
+SAIC,saic,23000,2026-01-30,https://www.sec.gov/Archives/edgar/data/1571123/000157112326000029/saic-20260130.htm,from research report; filing not yet opened
+CACI,caci,27000,2026-06-30,https://www.sec.gov/Archives/edgar/data/0000016058/000162828026054195/caci-20260630.htm,from research report; filing not yet opened

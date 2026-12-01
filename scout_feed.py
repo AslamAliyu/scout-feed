@@ -294,6 +294,63 @@ def src_workday():
             status[f"workday:{futs[f]}"] = st
     return out
 
+
+# ---------- company size (ranking only, never a gate) ----------
+SIZE_CSV = "company-size.csv"
+TIER_RANK = {"T1": 1, "T2": 2, "T3": 3, "T4": 4, "T5": 5, "TU": 6}
+def norm(s): return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+def size_tier(n):
+    if n is None: return "TU"
+    return "T1" if n >= 10000 else "T2" if n >= 1000 else "T3" if n >= 500 else "T4" if n >= 200 else "T5"
+def load_sizes():
+    out = {}
+    try:
+        for r in csv.DictReader(open(SIZE_CSV, newline="")):
+            n = int(r["employees"]) if (r.get("employees") or "").isdigit() else None
+            rec = {"employees": n, "tier": size_tier(n), "status": r.get("status", "")}
+            for a in [r["company"]] + (r.get("aliases") or "").split(";"):
+                if norm(a): out[norm(a)] = rec
+    except FileNotFoundError:
+        pass
+    return out
+SIZES = load_sizes()
+
+# ---------- Adzuna: free API, catch-all (needs ADZUNA_APP_ID and ADZUNA_APP_KEY) ----------
+ADZ_QUERIES = ["entry level software engineer", "associate software engineer", "new grad software engineer",
+               "forward deployed engineer", "solutions engineer", "associate product manager",
+               "junior data engineer", "AI engineer entry level"]
+STAFFING = re.compile(r"staffing|recruit|talent|workforce|manpower|robert half|randstad|adecco|kforce|insight global|apex systems|tek ?systems|jobot", re.I)
+
+def src_adzuna():
+    aid, akey = os.environ.get("ADZUNA_APP_ID"), os.environ.get("ADZUNA_APP_KEY")
+    if not (aid and akey):
+        status["adzuna"] = {"ok": False, "note": "skipped: no ADZUNA_APP_ID / ADZUNA_APP_KEY"}; return []
+    out, seen, calls, failed = [], set(), 0, 0
+    for q in ADZ_QUERIES:
+        for page in (1, 2):
+            time.sleep(2.5)                      # Adzuna free tier: 25 calls a minute
+            params = urllib.parse.urlencode({"app_id": aid, "app_key": akey, "results_per_page": 50, "what": q,
+                                             "max_days_old": 3, "sort_by": "date", "content-type": "application/json"})
+            try:
+                d = fetch(f"https://api.adzuna.com/v1/api/jobs/us/search/{page}?{params}")
+                calls += 1
+            except Exception:
+                failed += 1; continue
+            for r in d.get("results", []):
+                if str(r.get("id")) in seen: continue
+                seen.add(str(r.get("id")))
+                comp = (r.get("company") or {}).get("display_name", "")
+                if STAFFING.search(comp): continue          # staffing-agency copies are excluded by the fit rules
+                pay = None
+                if r.get("salary_min") and not r.get("salary_is_predicted"):   # predicted pay is not used
+                    pay = (float(r["salary_min"]), float(r.get("salary_max") or r["salary_min"]))
+                out.append(dict(ats="adzuna", source="adzuna", board="adzuna", company=comp,
+                    id=str(r.get("id")), title=r.get("title", ""), loc=(r.get("location") or {}).get("display_name", ""),
+                    remote=None, posted=r.get("created"), updated=None, url=r.get("redirect_url"),
+                    text=clean(r.get("description", "")), pay=pay))
+    status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "postings": len(out)}
+    return out
+
 def screen_all(jobs):
     ss.CUT = NOW - timedelta(hours=ABROAD_HOURS)
     stats = collections.Counter(); keep = []; seen = set()
@@ -316,8 +373,33 @@ def screen_all(jobs):
             reason = ss.screen_us(j); j["region"] = "US"
         j["posted_iso"] = iso(pd)
         stats[f"{j['region']}: {reason or 'SURVIVED'}"] += 1
-        if reason is None: keep.append(j)
+        if reason is None:
+            annotate(j); keep.append(j)
     return keep, stats
+
+
+def annotate(j):
+    """Rule-based fit score from the fit rules. It ranks postings that already passed the screen; it does not replace reading the link."""
+    sz = SIZES.get(norm(j.get("company") or j["board"])) or {"employees": None, "tier": "TU", "status": "unconfirmed"}
+    j["employees"], j["size_tier"], j["size_status"] = sz["employees"], sz["tier"], sz["status"]
+    flags, score = [], 60
+    if j.get("needs_clearance"): flags.append("needs clearance (you hold Secret)"); score += 5
+    if j.get("us_person_only"): flags.append("U.S. person only")
+    if j.get("pay") and j.get("region") == "US":
+        lo, hi = j["pay"][0], j["pay"][1]
+        flags.append(f"pay ${lo:,.0f}-${hi:,.0f}")
+        score += 10 if (lo + hi) / 2 >= 100000 else -15
+    else:
+        flags.append("pay not posted")
+    if j.get("years") is not None and j.get("years", 0) == 0: flags.append("years not stated")
+    score += {1: 15, 2: 10, 3: 0}.get(j.get("tier"), 0)
+    if j["size_tier"] in ("T1", "T2", "T3", "T4"): score += 10
+    elif j["size_tier"] == "TU": score -= 5; flags.append("company size unconfirmed")
+    if re.search(r"forward deployed|solutions|applied ai|ai engineer|software engineer|product manager|data engineer|integration|implementation|associate|new grad|entry", j["title"], re.I):
+        score += 5
+    j["fit_score"] = max(0, min(100, score))
+    j["fit"] = "good" if score >= 75 else "possible" if score >= 60 else "weak"
+    j["fit_flags"] = flags
 
 def section(j):
     if j["region"] == "abroad": return "C-abroad"
@@ -329,22 +411,20 @@ def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60]
 
 def write_feed(keep, stats, leads):
     if os.path.isdir(OUT): shutil.rmtree(OUT)
-    os.makedirs(f"{OUT}/jobs")
+    os.makedirs(OUT)
     entries = []
     for j in keep:
         key = f"{j['source']}-{slug(str(j['id']))}"
-        body = (f"TITLE: {j['title']}\nCOMPANY: {j.get('company') or j['board']}\nLOCATION: {j['loc']}\nPOSTED: {j['posted_iso']}\n"
-                f"UPDATED: {j.get('updated') or ''}\nURL: {j['url']}\nSOURCE: {j['source']}\n\n{j['text'][:MAX_JOB_CHARS]}")
-        with open(f"{OUT}/jobs/{key}.txt", "w") as f: f.write(body)
         pay = j.get("pay_local") or (list(j["pay"]) + [j.get("pay_cur") or "USD"] if j.get("pay") else None)
         e = {"key": key, "section": section(j), "source": j["source"], "company": j.get("company") or j["board"],
              "title": j["title"].strip(), "location": j["loc"][:120], "tier": j.get("tier"), "countries": j.get("countries"),
              "posted": j["posted_iso"], "pay": pay, "years_found": j.get("years"),
              "visa": j.get("spon"), "visa_quote": (j.get("spon_ev") or "")[:160] or None, "url": j["url"],
-             "file": f"jobs/{key}.txt"}
+             "fit": j.get("fit"), "fit_score": j.get("fit_score"), "fit_flags": j.get("fit_flags"),
+             "employees": j.get("employees"), "size_tier": j.get("size_tier"), "size_status": j.get("size_status")}
         entries.append({k: v for k, v in e.items() if v not in (None, "", [])})
     entries.sort(key=lambda e: e["posted"], reverse=True)          # newest first ...
-    entries.sort(key=lambda e: (e["section"], e.get("tier") or 9))  # ... within section and city tier
+    entries.sort(key=lambda e: (e["section"], -(e.get("fit_score") or 0), TIER_RANK.get(e.get("size_tier"), 6), e.get("tier") or 9))
     parts, cur = [], []
     def flush():
         if cur:
@@ -369,7 +449,7 @@ def write_feed(keep, stats, leads):
 if __name__ == "__main__":
     t0 = time.time()
     jobs = []
-    for fn in (src_ats, src_workday, src_amazon, src_clearancejobs, src_mcf, src_usajobs):
+    for fn in (src_ats, src_workday, src_adzuna, src_amazon, src_clearancejobs, src_mcf, src_usajobs):
         try: jobs += fn()
         except Exception as e: status[fn.__name__] = {"ok": False, "error": str(e)[:120]}
     leads = src_hn_leads()
