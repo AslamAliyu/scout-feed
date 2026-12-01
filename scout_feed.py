@@ -355,6 +355,7 @@ def title_reason(t):
     """Title-level drops the screen misses: stacks you don't claim, levels above yours, non-engineering roles."""
     if re.search(r"c\+\+|\bjava\b|\bc#|\.net\b|golang|\brust\b", t or "", re.I): return "language not in your stack (title)"
     if re.search(r"mid[- ]level|experienced|attendant|technician", t or "", re.I): return "level or role (title)"
+    if re.search(r"mechanism|fracture|structural|fuel system|energetic|propulsion|thermal|avionics hardware", t or "", re.I): return "hardware role (title)"
     return None
 
 def screen_all(jobs):
@@ -365,7 +366,7 @@ def screen_all(jobs):
         if k in seen: continue
         seen.add(k)
         pd = posted_dt(j)
-        abroad = bool(ss.countries(j["loc"])) and ss.loc_tier(j["loc"]) is None
+        abroad = bool(ss.countries(j["loc"]))   # any foreign site makes it an abroad posting
         hours = ABROAD_HOURS if abroad else US_HOURS
         if not pd or pd < NOW - timedelta(hours=hours):
             stats["outside window"] += 1; continue
