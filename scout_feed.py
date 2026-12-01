@@ -351,6 +351,12 @@ def src_adzuna():
     status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "postings": len(out)}
     return out
 
+def title_reason(t):
+    """Title-level drops the screen misses: stacks you don't claim, levels above yours, non-engineering roles."""
+    if re.search(r"c\+\+|\bjava\b|\bc#|\.net\b|golang|\brust\b", t or "", re.I): return "language not in your stack (title)"
+    if re.search(r"mid[- ]level|experienced|attendant|technician", t or "", re.I): return "level or role (title)"
+    return None
+
 def screen_all(jobs):
     ss.CUT = NOW - timedelta(hours=ABROAD_HOURS)
     stats = collections.Counter(); keep = []; seen = set()
@@ -371,6 +377,7 @@ def screen_all(jobs):
             reason = ss.screen_intl(j); j["region"] = "abroad"
         else:
             reason = ss.screen_us(j); j["region"] = "US"
+        reason = reason or title_reason(j["title"])
         j["posted_iso"] = iso(pd)
         stats[f"{j['region']}: {reason or 'SURVIVED'}"] += 1
         if reason is None:
