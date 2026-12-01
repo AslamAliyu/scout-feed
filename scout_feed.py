@@ -251,12 +251,14 @@ def src_workday():
                 d = fetch(f"{base}/jobs", data=json.dumps({"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": ""}).encode(),
                           headers={"Content-Type": "application/json"})
                 posts = d.get("jobPostings", [])
-                st["listed"] += len(posts); st["total_reported"] = d.get("total")
+                st["listed"] += len(posts)
+                total = d.get("total") or st["total_reported"] or 0   # Workday sends the total on page 1; keep it
+                st["total_reported"] = total
                 for p in posts:
                     pd = wd_posted(p.get("postedOn"))
                     if pd and pd >= NOW - timedelta(hours=ABROAD_HOURS):
                         recent.append((p, pd))
-                if len(posts) < 20 or (page + 1) * 20 >= (d.get("total") or 0): break
+                if len(posts) < 20 or (page + 1) * 20 >= total: break
             st["in_window"] = len(recent)
             for p, pd in recent[:150]:
                 time.sleep(1.2)
