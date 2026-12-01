@@ -342,50 +342,63 @@ def direct_company_names():
         pass
     return names
 
+LEADS = []
+PROBE_CAP = 60   # new employers checked per run (Adzuna lists the most-advertised first)
+
+def probe_boards(name):
+    """Check whether an employer runs its own Greenhouse, Lever or Ashby board under a name-based slug.
+    Returns (ats, slug) for the first board that really lists jobs, or None."""
+    slugs = list(dict.fromkeys([norm(name), re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")]))
+    for slug in slugs:
+        if not slug: continue
+        checks = [("greenhouse", f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs", lambda d: d.get("jobs")),
+                  ("lever", f"https://api.lever.co/v0/postings/{slug}?mode=json", lambda d: isinstance(d, list) and d),
+                  ("ashby", f"https://api.ashbyhq.com/posting-api/job-board/{slug}", lambda d: d.get("jobs"))]
+        for ats, url, has_jobs in checks:
+            time.sleep(0.4)
+            try:
+                if has_jobs(fetch(url)): return (ats, slug)
+            except Exception:
+                continue
+    return None
+
 def src_adzuna():
+    """Adzuna is discovery only: it shows which employers are hiring. Each new employer is checked for its own
+    Greenhouse, Lever or Ashby board, and that board is read directly. Adzuna's own postings are never published."""
     aid, akey = os.environ.get("ADZUNA_APP_ID"), os.environ.get("ADZUNA_APP_KEY")
     if not (aid and akey):
         status["adzuna"] = {"ok": False, "note": "skipped: no ADZUNA_APP_ID / ADZUNA_APP_KEY"}; return []
     direct = direct_company_names()
-    resolved = {"employer": 0, "aggregator": 0, "lookups": 0}
-    covered = 0
-    out, seen, calls, failed = [], set(), 0, 0
+    names, calls, failed = {}, 0, 0
     for q in ADZ_QUERIES:
         for page in (1, 2):
             time.sleep(2.5)                      # Adzuna free tier: 25 calls a minute
             params = urllib.parse.urlencode({"app_id": aid, "app_key": akey, "results_per_page": 50, "what": q,
                                              "max_days_old": 3, "sort_by": "date", "content-type": "application/json"})
             try:
-                d = fetch(f"https://api.adzuna.com/v1/api/jobs/us/search/{page}?{params}")
-                calls += 1
+                d = fetch(f"https://api.adzuna.com/v1/api/jobs/us/search/{page}?{params}"); calls += 1
             except Exception:
                 failed += 1; continue
             for r in d.get("results", []):
-                if str(r.get("id")) in seen: continue
-                seen.add(str(r.get("id")))
-                comp = (r.get("company") or {}).get("display_name", "")
-                if STAFFING.search(comp): continue          # staffing-agency copies are excluded by the fit rules
-                if norm(comp) in direct:                    # we already read this employer directly
-                    covered += 1; continue
-                link_url, link_kind = r.get("redirect_url"), "aggregator"
-                if resolved["lookups"] < RESOLVE_CAP and link_url:
-                    resolved["lookups"] += 1
-                    time.sleep(1)
-                    final = resolve_employer_url(link_url)
-                    if final and not AGG_HOST.search(urllib.parse.urlsplit(final).netloc):
-                        link_url, link_kind = final, "employer"
-                resolved[link_kind] += 1
-                pay = None
-                if r.get("salary_min") and not r.get("salary_is_predicted"):   # predicted pay is not used
-                    pay = (float(r["salary_min"]), float(r.get("salary_max") or r["salary_min"]))
-                out.append(dict(ats="adzuna", source="adzuna", board="adzuna", company=comp,
-                    id=str(r.get("id")), title=r.get("title", ""), loc=(r.get("location") or {}).get("display_name", ""),
-                    remote=None, posted=r.get("created"), updated=None, url=link_url, link=link_kind,
-                    text=clean(r.get("description", "")), pay=pay))
-    status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "postings": len(out),
-                        "covered_by_direct_boards": covered, "links": {k: v for k, v in resolved.items() if k != "lookups"},
-                        "lookups": resolved["lookups"]}
-    return out
+                comp = (r.get("company") or {}).get("display_name", "").strip()
+                if not comp or STAFFING.search(comp): continue
+                key = norm(comp)
+                if key in direct: continue
+                names.setdefault(key, {"name": comp, "count": 0}); names[key]["count"] += 1
+    ranked = sorted(names.values(), key=lambda x: -x["count"])
+    leads, jobs = [], []
+    for c in ranked[:PROBE_CAP]:
+        hit = probe_boards(c["name"])
+        leads.append({"employer": c["name"], "adzuna_postings": c["count"], "board": f"{hit[0]}:{hit[1]}" if hit else None})
+        if hit:
+            for j in ss.pull(hit):
+                j["company"] = c["name"]; j["source"] = hit[0]; j["via"] = "adzuna-discovered"
+                jobs.append(j)
+    status["adzuna"] = {"ok": failed == 0, "calls": calls, "failed_calls": failed, "employers_seen": len(names),
+                        "probed": min(len(ranked), PROBE_CAP), "own_board_found": sum(1 for l in leads if l["board"]),
+                        "postings_from_own_boards": len(jobs)}
+    LEADS[:] = leads
+    return jobs
 
 def title_reason(t):
     """Title-level drops the screen misses: stacks you don't claim, levels above yours, non-engineering roles."""
@@ -456,6 +469,7 @@ def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60]
 def write_feed(keep, stats, leads):
     if os.path.isdir(OUT): shutil.rmtree(OUT)
     os.makedirs(OUT)
+    with open(f"{OUT}/employer-leads.json", "w") as f: json.dump(LEADS, f, indent=1)
     entries = []
     for j in keep:
         key = f"{j['source']}-{slug(str(j['id']))}"
