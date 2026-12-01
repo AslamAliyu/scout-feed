@@ -343,7 +343,15 @@ def direct_company_names():
     return names
 
 LEADS = []
-PROBE_CAP = 60   # new employers checked per run (Adzuna lists the most-advertised first)
+PROBE_CAP = 40   # new employers checked per run (Adzuna lists the most-advertised first)
+
+def probe_get(url):
+    """One attempt, short timeout: a missing board (404) should cost one request, not a retry pause."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=12) as r:
+            return json.loads(r.read())
+    except Exception:
+        return None
 
 def probe_boards(name):
     """Check whether an employer runs its own Greenhouse, Lever or Ashby board under a name-based slug.
@@ -355,11 +363,9 @@ def probe_boards(name):
                   ("lever", f"https://api.lever.co/v0/postings/{slug}?mode=json", lambda d: isinstance(d, list) and d),
                   ("ashby", f"https://api.ashbyhq.com/posting-api/job-board/{slug}", lambda d: d.get("jobs"))]
         for ats, url, has_jobs in checks:
-            time.sleep(0.4)
-            try:
-                if has_jobs(fetch(url)): return (ats, slug)
-            except Exception:
-                continue
+            time.sleep(0.3)
+            d = probe_get(url)
+            if d is not None and has_jobs(d): return (ats, slug)
     return None
 
 def src_adzuna():
