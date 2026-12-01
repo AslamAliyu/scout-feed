@@ -13,7 +13,7 @@ USAJOBS_KEY and USAJOBS_EMAIL environment variables are set.
 
 Python 3.9+, standard library only.  Run:  python3 scout_feed.py
 """
-import concurrent.futures as cf, html, json, os, re, shutil, time, urllib.parse, urllib.request, collections
+import concurrent.futures as cf, csv, html, json, os, re, shutil, time, urllib.parse, urllib.request, collections
 from datetime import datetime, timezone, timedelta
 import scout_scan as ss
 
@@ -225,6 +225,53 @@ def posted_dt(j):
         return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
     except Exception: return None
 
+WD_CSV = "workday-boards.csv"   # one row per Workday tenant: company, tenant, wd number, site name
+
+def wd_posted(s):
+    """Workday gives relative dates: 'Posted Today', 'Posted Yesterday', 'Posted 3 Days Ago', 'Posted 30+ Days Ago'."""
+    s = (s or "").lower()
+    if "today" in s: return NOW
+    if "yesterday" in s: return NOW - timedelta(days=1)
+    m = re.search(r"(\d+)\s*day", s)
+    if m and "+" not in s: return NOW - timedelta(days=int(m.group(1)))
+    return None   # 30+ days or unknown format: outside any window
+
+def src_workday():
+    """Workday career sites: POST /wday/cxs/<tenant>/<site>/jobs lists postings; GET .../<site><externalPath> gives the full text."""
+    out = []
+    for r in csv.DictReader(open(WD_CSV, newline="")):
+        tenant, wd, site = r["tenant"].strip(), r["wd"].strip(), r["site"].strip()
+        host = f"{tenant}.wd{wd}.myworkdayjobs.com"
+        base = f"https://{host}/wday/cxs/{tenant}/{site}"
+        st = {"listed": 0, "total_reported": None, "in_window": 0, "read": 0, "failed": None}
+        recent = []
+        try:
+            for page in range(10):                      # up to 200 postings per tenant
+                time.sleep(2.5)                         # Workday rate-limits hard
+                d = fetch(f"{base}/jobs", data=json.dumps({"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": ""}).encode(),
+                          headers={"Content-Type": "application/json"})
+                posts = d.get("jobPostings", [])
+                st["listed"] += len(posts); st["total_reported"] = d.get("total")
+                for p in posts:
+                    pd = wd_posted(p.get("postedOn"))
+                    if pd and pd >= NOW - timedelta(hours=ABROAD_HOURS):
+                        recent.append((p, pd))
+                if len(posts) < 20 or (page + 1) * 20 >= (d.get("total") or 0): break
+            st["in_window"] = len(recent)
+            for p, pd in recent[:150]:
+                time.sleep(1.2)
+                info = fetch(f"{base}{p['externalPath']}").get("jobPostingInfo", {})
+                out.append(dict(ats="workday", source="workday", board=tenant, company=r["company"].strip(),
+                    id=info.get("jobReqId") or p["externalPath"], title=info.get("title") or p.get("title", ""),
+                    loc=info.get("location") or p.get("locationsText", ""), remote=None, posted=iso(pd), updated=None,
+                    url=info.get("externalUrl") or f"https://{host}/en-US/{site}{p['externalPath']}",
+                    text=clean(info.get("jobDescription", "")), pay=None))
+                st["read"] += 1
+        except Exception as e:
+            st["failed"] = str(e)[:120]
+        status[f"workday:{tenant}"] = st
+    return out
+
 def screen_all(jobs):
     ss.CUT = NOW - timedelta(hours=ABROAD_HOURS)
     stats = collections.Counter(); keep = []; seen = set()
@@ -300,7 +347,7 @@ def write_feed(keep, stats, leads):
 if __name__ == "__main__":
     t0 = time.time()
     jobs = []
-    for fn in (src_ats, src_amazon, src_clearancejobs, src_mcf, src_usajobs):
+    for fn in (src_ats, src_workday, src_amazon, src_clearancejobs, src_mcf, src_usajobs):
         try: jobs += fn()
         except Exception as e: status[fn.__name__] = {"ok": False, "error": str(e)[:120]}
     leads = src_hn_leads()
