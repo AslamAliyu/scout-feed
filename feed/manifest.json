@@ -1,0 +1,231 @@
+{
+ "generated_at": "2026-12-12T04:19:14.778300+00:00",
+ "us_window_hours": 72,
+ "abroad_window_hours": 168,
+ "counts": {
+  "A-cleared": 4,
+  "A-us-person": 11,
+  "B-open": 18,
+  "C-abroad": 39
+ },
+ "index_files": [
+  "index-1.json"
+ ],
+ "hn_leads_file": "hn-leads.json",
+ "sources": {
+  "ats_boards": {
+   "boards": 267,
+   "failed": 3,
+   "failed_list": [
+    "ashby:cursor",
+    "greenhouse:abnormalsecurity",
+    "ashby:lendable"
+   ],
+   "postings": 32194
+  },
+  "workday:citi": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:globalhr": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:ngc": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:bah": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:boeing": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:leidos": {
+   "listed": 20,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:gdit": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:parsons": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:kbr": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:pae": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:wf": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:blackrock": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:mastercard": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:visa": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:ms": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:nvidia": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:accenture": {
+   "listed": 0,
+   "total_reported": 0,
+   "in_window": 0,
+   "title_pass": 0,
+   "read": 0,
+   "failed": "HTTP Error 429: Too Many Requests"
+  },
+  "workday:capitalone": {
+   "listed": 500,
+   "total_reported": 2080,
+   "in_window": 460,
+   "title_pass": 8,
+   "read": 8,
+   "failed": null
+  },
+  "adzuna": {
+   "ok": true,
+   "calls": 16,
+   "failed_calls": 0,
+   "employers_seen": 216,
+   "probed": 40,
+   "own_board_found": 0,
+   "postings_from_own_boards": 0
+  },
+  "amazon": {
+   "requests": 108,
+   "failed": 0,
+   "postings": 1463
+  },
+  "clearancejobs": {
+   "pages": 40,
+   "failed_pages": 0,
+   "jobs_seen": 779,
+   "kept_after_coarse_filter": 44,
+   "descriptions_failed": 6,
+   "postings": 44
+  },
+  "mycareersfuture": {
+   "requests": 20,
+   "failed": 0,
+   "jobs_seen": 1423,
+   "postings": 495
+  },
+  "usajobs": {
+   "ok": false,
+   "note": "skipped: no USAJOBS_KEY / USAJOBS_EMAIL"
+  },
+  "hn": {
+   "ok": true,
+   "thread": "Ask HN: Who is hiring? (December 2026)",
+   "leads": 7
+  }
+ },
+ "screen": {
+  "outside window": 31609,
+  "abroad: not a lane": 610,
+  "abroad: remote only": 155,
+  "US: not a lane": 703,
+  "abroad: years 3+": 117,
+  "US: level (title)": 242,
+  "abroad: level (title)": 308,
+  "abroad: country out of scope": 103,
+  "US: SURVIVED": 33,
+  "abroad: SURVIVED": 39,
+  "US: years 3+": 37,
+  "US: location": 51,
+  "abroad: language": 6,
+  "abroad: graduation/enrollment": 2,
+  "US: graduation/enrollment": 1,
+  "US: language not in your stack (title)": 1,
+  "US: remote": 2,
+  "abroad: pay under US$80k": 178,
+  "US: TS/SCI or poly at start": 6,
+  "abroad: says no sponsorship": 1
+ },
+ "note": "Survivors of a code screen only. Read each job file in full and judge it with the fit rules."
+}
